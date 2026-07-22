@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="24000" systemVersion="26.0" minimumToolsVersion="Automatic" sourceLanguage="Swift" usedWithCloudKit="YES" userDefinedModelVersionIdentifier="">
+    <entity name="Charity" representedClassName="Charity" syncable="YES" codeGenerationType="none">
+        <attribute name="rawType" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="day" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Day" inverseName="charities" inverseEntity="Day"/>
+    </entity>
+    <entity name="Day" representedClassName="Day" syncable="YES" codeGenerationType="none">
+        <attribute name="dayKey" optional="YES" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="gregorianDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="hijriDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="isModifiedHijriDate" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <relationship name="charities" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Charity" inverseName="day" inverseEntity="Charity"/>
+        <relationship name="fast" optional="YES" maxCount="1" deletionRule="Cascade" destinationEntity="Fast" inverseName="day" inverseEntity="Fast"/>
+        <relationship name="prayers" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Prayer" inverseName="day" inverseEntity="Prayer"/>
+        <relationship name="readings" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Reading" inverseName="day" inverseEntity="Reading"/>
+        <fetchIndex name="byDayKey">
+            <fetchIndexElement property="dayKey" type="Binary" order="ascending"/>
+        </fetchIndex>
+        <fetchIndex name="byGregorianDate">
+            <fetchIndexElement property="gregorianDate" type="Binary" order="ascending"/>
+        </fetchIndex>
+    </entity>
+    <entity name="Fast" representedClassName="Fast" syncable="YES" codeGenerationType="none">
+        <attribute name="rawType" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="day" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Day" inverseName="fast" inverseEntity="Day"/>
+    </entity>
+    <entity name="Prayer" representedClassName="Prayer" syncable="YES" codeGenerationType="none">
+        <attribute name="rawMethod" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="rawType" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="day" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Day" inverseName="prayers" inverseEntity="Day"/>
+    </entity>
+    <entity name="Reading" representedClassName="Reading" syncable="YES" codeGenerationType="none">
+        <attribute name="endAyah" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="endSurah" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="isExceptional" optional="YES" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="startAyah" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <attribute name="startSurah" optional="YES" attributeType="Integer 16" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="day" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Day" inverseName="readings" inverseEntity="Day"/>
+    </entity>
+</model>
