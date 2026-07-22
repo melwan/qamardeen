@@ -48,6 +48,22 @@ final class AppSettings {
     var isMale: Bool { didSet { defaults.set(isMale, forKey: Keys.isMale) } }
     var showsShuruq: Bool { didSet { defaults.set(showsShuruq, forKey: Keys.isSevenDays) } }
     var arabicMode: Bool { didSet { defaults.set(arabicMode, forKey: Keys.arabicMode) } }
+
+    /// Whether surah and Hijri month names should be shown in Arabic.
+    ///
+    /// Running the app in Arabic implies it, so the stored toggle only has to
+    /// carry the other case: someone using an English interface who still wants
+    /// the names in Arabic. Reading the *resolved* bundle language rather than
+    /// `Locale.current` matters — a device set to a language the app does not
+    /// ship falls back to English, and the names should follow the interface
+    /// the user is actually looking at.
+    var usesArabicNames: Bool {
+        arabicMode || Self.interfaceLanguageIsArabic
+    }
+
+    static var interfaceLanguageIsArabic: Bool {
+        Bundle.main.preferredLocalizations.first?.hasPrefix("ar") ?? false
+    }
     var quranApp: QuranApp { didSet { defaults.set(quranApp.rawValue, forKey: Keys.quranApp) } }
     var requiresAuthentication: Bool { didSet { defaults.set(requiresAuthentication, forKey: Keys.protectionEnabled) } }
     var hijriOffset: Int {

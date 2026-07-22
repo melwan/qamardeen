@@ -106,7 +106,7 @@ struct DayTimeline<Row: View>: View {
 
     private func monthHeader(for date: Date) -> some View {
         HStack {
-            Text(HijriCalendar.monthName(date, offset: settings.hijriOffset, arabic: settings.arabicMode))
+            Text(HijriCalendar.monthName(date, offset: settings.hijriOffset, arabic: settings.usesArabicNames))
                 .font(.subheadline.weight(.semibold))
             Spacer()
         }

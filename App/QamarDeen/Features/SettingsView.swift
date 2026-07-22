@@ -90,7 +90,10 @@ struct SettingsView: View {
                         PrayerReminderTimesView()
                     } label: {
                         LabeledContent("Prayer reminder times") {
-                            Text("\(settings.wrappedValue.visiblePrayers.count)")
+                            // Formatted, not interpolated into a literal: a bare
+                            // "\(count)" becomes the catalog key "%lld", which
+                            // has no translatable content and no valid symbol.
+                            Text(settings.wrappedValue.visiblePrayers.count, format: .number)
                         }
                     }
                 }
@@ -108,8 +111,20 @@ struct SettingsView: View {
         Section {
             Picker("Hijri adjustment", selection: settings.hijriOffset) {
                 ForEach(-2...2, id: \.self) { offset in
-                    Text(offset == 0 ? "None" : (offset > 0 ? "+\(offset) days" : "\(offset) days"))
-                        .tag(offset)
+                    // "Ahead"/"Behind" rather than a signed number: "+2 days"
+                    // and "-2 days" differ only by a character that carries no
+                    // meaning in Arabic word order, and the two keys collide
+                    // during symbol generation anyway.
+                    Group {
+                        if offset == 0 {
+                            Text("None")
+                        } else if offset > 0 {
+                            Text("Ahead by \(offset) days")
+                        } else {
+                            Text("Behind by \(-offset) days")
+                        }
+                    }
+                    .tag(offset)
                 }
             }
 
@@ -117,7 +132,7 @@ struct SettingsView: View {
                 Text(HijriCalendar.formatted(
                     .now,
                     offset: settings.wrappedValue.hijriOffset,
-                    arabic: settings.wrappedValue.arabicMode
+                    arabic: settings.wrappedValue.usesArabicNames
                 ))
             }
         } header: {

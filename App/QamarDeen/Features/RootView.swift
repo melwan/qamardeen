@@ -97,17 +97,21 @@ private struct TodaySummary: View {
                 Spacer(minLength: 0)
             }
 
-            Text(points, format: .number)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(.snappy, value: points)
-
-            if placement == .expanded {
-                Text("points")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            // One pluralised key rather than a number beside a bare "points":
+            // Arabic inflects the noun by count, so the two cannot be separate
+            // views. (They also collided with the "Points" label at symbol
+            // generation, differing only in case.)
+            Group {
+                if placement == .expanded {
+                    Text("\(points) points")
+                } else {
+                    Text(points, format: .number)
+                }
             }
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .animation(.snappy, value: points)
         }
         .padding(.horizontal, 14)
         .accessibilityElement(children: .combine)

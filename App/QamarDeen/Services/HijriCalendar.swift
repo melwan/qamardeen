@@ -25,6 +25,19 @@ enum HijriCalendar {
     /// Days to shift, -2...2. Persisted by `AppSettings`.
     @MainActor static var offset: Int = 0
 
+    /// Locale to format Hijri text in.
+    ///
+    /// When the interface is already Arabic, use the user's own locale so the
+    /// Hijri line matches the rest of the screen — `ar_SA` renders Western
+    /// digits, plain `ar` renders Arabic-Indic, and mixing the two in one row
+    /// looks like a bug. Only fall back to a generic `ar` when Arabic names are
+    /// switched on inside an otherwise English interface.
+    static func formattingLocale(arabic: Bool) -> Locale {
+        guard arabic else { return Locale(identifier: "en") }
+        let current = Locale.current
+        return current.language.languageCode?.identifier == "ar" ? current : Locale(identifier: "ar")
+    }
+
     static func hijriDate(for date: Date, offset: Int = 0) -> Date {
         Calendar.current.date(byAdding: .day, value: offset, to: date) ?? date
     }
@@ -37,7 +50,7 @@ enum HijriCalendar {
     static func formatted(_ date: Date, offset: Int = 0, arabic: Bool = false) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.locale = Locale(identifier: arabic ? "ar" : "en")
+        formatter.locale = formattingLocale(arabic: arabic)
         formatter.dateFormat = "d MMMM yyyy"
         return formatter.string(from: hijriDate(for: date, offset: offset)).bidiIsolated
     }
@@ -46,7 +59,7 @@ enum HijriCalendar {
     static func monthName(_ date: Date, offset: Int = 0, arabic: Bool = false) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.locale = Locale(identifier: arabic ? "ar" : "en")
+        formatter.locale = formattingLocale(arabic: arabic)
         formatter.dateFormat = "MMMM yyyy"
         return formatter.string(from: hijriDate(for: date, offset: offset)).bidiIsolated
     }

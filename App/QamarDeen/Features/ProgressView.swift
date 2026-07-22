@@ -222,7 +222,9 @@ struct ActivityProgressView: View {
                 .symbolEffect(.pulse, isActive: streak > 0)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(streak == 1 ? "1 day streak" : "\(streak) day streak")
+                // One key, pluralised in the String Catalog. A ternary can only
+                // express singular/plural; Arabic needs six forms.
+                Text("\(streak) day streak")
                     .font(.headline)
                 Text("Consecutive days with something recorded")
                     .font(.caption)

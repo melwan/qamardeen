@@ -98,14 +98,14 @@ struct DayHeader: View {
                     .font(.headline)
                     .foregroundStyle(isToday ? AnyShapeStyle(Theme.todayTint) : AnyShapeStyle(.primary))
 
-                Text(date, format: .dateTime.day().month(.abbreviated).year())
+                Text(date.civilLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Spacer()
 
-            Text(HijriCalendar.formatted(date, offset: settings.hijriOffset, arabic: settings.arabicMode))
+            Text(HijriCalendar.formatted(date, offset: settings.hijriOffset, arabic: settings.usesArabicNames))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -115,9 +115,28 @@ struct DayHeader: View {
     }
 
     private var accessibilityLabel: String {
-        let gregorian = date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
-        let hijri = HijriCalendar.formatted(date, offset: settings.hijriOffset)
-        return isToday ? "Today, \(gregorian), \(hijri)" : "\(gregorian), \(hijri)"
+        let civil = date.civilLabel
+        let hijri = HijriCalendar.formatted(date, offset: settings.hijriOffset, arabic: settings.usesArabicNames)
+        return isToday
+            ? String(localized: "Today, \(civil), \(hijri)")
+            : "\(civil), \(hijri)"
+    }
+}
+
+extension Date {
+
+    /// The civil (Gregorian) date, whatever calendar the locale prefers.
+    ///
+    /// `Text(date, format: .dateTime…)` formats in the *locale's* calendar, and
+    /// Arabic locales such as `ar_SA` default to `islamic-umalqura`. That turned
+    /// this line into a second Hijri date sitting next to the real one, and lost
+    /// the Gregorian date entirely for Arabic users. Pinning the calendar keeps
+    /// the two halves of the header showing two different things.
+    var civilLabel: String {
+        var style = Date.FormatStyle(date: .abbreviated)
+        style.calendar = Calendar(identifier: .gregorian)
+        style.timeZone = .current
+        return formatted(style).bidiIsolated
     }
 }
 

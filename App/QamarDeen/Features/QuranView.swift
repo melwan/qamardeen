@@ -50,7 +50,7 @@ struct QuranView: View {
                     .foregroundStyle(ActivityKind.quran.tint)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(range(of: reading).describe(arabic: settings.arabicMode))
+                    Text(range(of: reading).describe(arabic: settings.usesArabicNames))
                         .font(.subheadline.weight(.medium))
 
                     Text("\(reading.ayahCount) ayahs")
@@ -74,7 +74,7 @@ struct QuranView: View {
             let extras = day?.exceptionalReadings ?? []
             if !extras.isEmpty {
                 ForEach(extras, id: \.objectID) { extra in
-                    Label(range(of: extra).describe(arabic: settings.arabicMode), systemImage: "bookmark")
+                    Label(range(of: extra).describe(arabic: settings.usesArabicNames), systemImage: "bookmark")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -235,7 +235,9 @@ private struct AyahPicker: View {
     var body: some View {
         Picker("Surah", selection: $surah) {
             ForEach(Quran.shared.surahs) { entry in
-                Text("\(entry.number). \(entry.name(arabic: settings.arabicMode))")
+                // Verbatim: the surah number and name are data, and the key
+                // "%1$lld. %2$@" holds nothing a translator could act on.
+                Text(verbatim: "\(entry.number). \(entry.name(arabic: settings.usesArabicNames))")
                     .tag(entry.number)
             }
         }

@@ -84,6 +84,29 @@ One deliberate behaviour change: the legacy `ayahDifference` could return a
 negative count when handed an ayah past the end of its surah, which would
 subtract from a day's score. `Quran.ayahDistance` clamps at zero.
 
+### Localization
+
+English and Arabic, through a String Catalog (`Localizable.xcstrings`) plus
+`InfoPlist.xcstrings` for the display name and Face ID prompt. Arabic carries all
+six CLDR plural categories — zero, one, two, few, many, other — which is why
+counted strings are single pluralised keys rather than ternaries in Swift; a
+ternary can only express two forms.
+
+Shipping `ar` is also what makes RTL work. Forcing `\.layoutDirection` at runtime
+mirrors SwiftUI's own layout but not the UIKit views behind `Form` and `List`,
+which hit-test against `semanticContentAttribute` — the screen renders correctly
+and is completely untappable. Declaring the localization lets iOS resolve
+direction at launch through the supported path, and hit-testing follows.
+
+Two things that need care under an Arabic locale:
+
+- `ar_SA` defaults to the `islamic-umalqura` calendar, so `Text(date, format:)`
+  renders Hijri. `Date.civilLabel` pins the Gregorian calendar, otherwise the day
+  header shows the same Hijri date twice.
+- Catalog keys become Swift symbols. Keys that are pure format specifiers
+  (`%lld`) have no derivable name, and keys differing only in case (`Points` vs
+  `points`) collide. Both are build errors, not warnings.
+
 ### Reminders
 
 `UILocalNotification` is gone from the SDK. `ReminderScheduler` rebuilds every
@@ -108,18 +131,6 @@ runtime is installed.
 
 - The app icon is a generated placeholder, not the original Bandar Raffah
   artwork.
-- **The interface does not flip to RTL from the in-app toggle.** "Arabic names"
-  switches surah and Hijri month names only; direction follows the device
-  language. Forcing direction at runtime does not work: SwiftUI's
-  `\.layoutDirection` mirrors SwiftUI layout, while `Form`, `List` and the
-  controls inside them are UIKit-backed and hit-test against
-  `semanticContentAttribute`. Setting one mirrors the drawing but not the touch
-  targets; setting both mirrors twice and puts hit regions a full screen width
-  away. Either way the screen renders correctly and is completely untappable.
-  Proper RTL comes with the Arabic localization: add `ar` to the target's
-  localizations and ship a String Catalog, and iOS resolves direction at launch
-  through the supported path.
-- UI strings are English only and need a String Catalog pass.
 - `Legacy/Juz.plist` (juz boundaries) is not yet used — the old app could log
   readings by juz as well as by surah.
 - CloudKit needs the schema pushed to production in the CloudKit Console before
