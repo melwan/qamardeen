@@ -14,6 +14,10 @@ struct CharityView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(PersistenceController.self) private var persistence
 
+    #if DEBUG
+    @State private var showingAdhkarDebug = UserDefaults.standard.bool(forKey: "OpenAdhkar")
+    #endif
+
     var body: some View {
         NavigationStack {
             DayTimeline { date, day in
@@ -35,6 +39,17 @@ struct CharityView: View {
             }
             .navigationTitle("Charity")
             .background(backdrop)
+            // Adhkar sit here rather than in a tab of their own: five tabs is
+            // the iPhone limit, and both are things counted through the day
+            // rather than a place to browse.
+            #if DEBUG
+            .sheet(isPresented: $showingAdhkarDebug) { AdhkarView() }
+            #endif
+            .safeAreaInset(edge: .top) {
+                AdhkarSummary()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
         }
     }
 

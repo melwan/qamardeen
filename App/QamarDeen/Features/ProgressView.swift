@@ -38,6 +38,8 @@ struct ActivityProgressView: View {
                 windowPicker
                 summaryCards
                 totalChart
+                consistencyCard
+                heatmapCard
                 breakdownChart
                 streakCard
             }
@@ -209,6 +211,56 @@ struct ActivityProgressView: View {
             }
             .chartXAxis(.hidden)
             .frame(height: 140)
+        }
+    }
+
+    // MARK: - Insights
+
+    private var consistency: [PrayerConsistency] {
+        Insights.prayerConsistency(
+            days: window.rawValue,
+            visiblePrayers: settings.visiblePrayers,
+            in: context
+        )
+    }
+
+    private var consistencyCard: some View {
+        let entries = consistency
+        let weakest = Insights.leastConsistent(entries)
+
+        return chartCard(title: "Prayer by prayer", symbol: "list.bullet") {
+            VStack(alignment: .leading, spacing: 12) {
+                if entries.first?.daysWithAnyRecord ?? 0 == 0 {
+                    Text("Nothing recorded in this period yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    PrayerConsistencyList(consistency: entries)
+
+                    // Only surfaced once there is enough to mean anything, and
+                    // phrased as an observation rather than a verdict.
+                    if let weakest {
+                        Label(
+                            "\(String(localized: weakest.kind.name)) is the one you record least often.",
+                            systemImage: "info.circle"
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    }
+
+                    Text("Counted against the days you logged something, not every day in the period.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+
+    private var heatmapCard: some View {
+        chartCard(title: "Every day", symbol: "square.grid.3x3") {
+            ActivityHeatmap(
+                intensities: Insights.intensities(days: window.rawValue, in: context)
+            )
         }
     }
 

@@ -14,5 +14,11 @@
 	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Shared with the widget extension, which reads settings and the saved
+	     location to compute prayer times without launching the app. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.batoulapps.QamarDeen</string>
+	</array>
 </dict>
 </plist>

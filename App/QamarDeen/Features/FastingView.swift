@@ -11,6 +11,7 @@ struct FastingView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(PersistenceController.self) private var persistence
     @Environment(AppSettings.self) private var settings
+    @Environment(PrayerTimesService.self) private var prayerTimes
 
     var body: some View {
         NavigationStack {
@@ -46,6 +47,13 @@ struct FastingView: View {
             }
             .navigationTitle("Fasting")
             .background(backdrop)
+            // Suhoor and iftar are only useful while a fast is actually in
+            // play, so the header decides for itself whether to appear.
+            .safeAreaInset(edge: .top) {
+                FastingHeader(today: DayRepository.day(for: .now, in: context))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
         }
     }
 

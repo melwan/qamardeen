@@ -73,22 +73,54 @@ struct DayKeyTests {
 @MainActor
 struct RecordingTests {
 
-    /// A throwaway in-memory stack per test.
-    private func makeContext() -> NSManagedObjectContext {
-        PersistenceController.inMemory().viewContext
-    }
+    /// A throwaway in-memory stack, held for the test's lifetime.
+    ///
+    /// Stored rather than returned from a helper: Swift Testing builds a fresh
+    /// instance per test, so this gives each one its own clean store. Returning
+    /// `PersistenceController.inMemory().viewContext` from a function instead
+    /// drops the controller — and the container owning the store — as soon as
+    /// the expression ends, leaving a context whose fetches quietly find
+    /// nothing.
+    private let persistence = PersistenceController.inMemory()
+
+    private var context: NSManagedObjectContext { persistence.viewContext }
 
     @Test("Reading a day that was never written does not create one")
     func readingDoesNotCreate() {
-        let context = makeContext()
-
         #expect(DayRepository.day(for: .now, in: context) == nil)
         #expect(DayRepository.day(for: .now, in: context, createIfNeeded: true) != nil)
     }
 
+    /// A day created but not yet saved has to be found by the next lookup.
+    ///
+    /// It wasn't: the fetch carried a `fetchLimit`, which stops Core Data
+    /// merging the context's pending insertions into the result. Every edit
+    /// made before a save therefore created its own `Day` row for the same
+    /// date, which CloudKit would then dutifully sync as duplicates.
+    @Test("An unsaved day is found again rather than duplicated")
+    func unsavedDayIsReused() {
+        let first = DayRepository.day(for: .now, in: context, createIfNeeded: true)
+        let second = DayRepository.day(for: .now, in: context, createIfNeeded: true)
+
+        #expect(first != nil)
+        #expect(first === second)
+        #expect(context.insertedObjects.filter { $0 is Day }.count == 1)
+    }
+
+    @Test("Successive edits before a save land on one day")
+    func editsBeforeSaveShareADay() {
+        DayRepository.setPrayer(.group, kind: .fajr, on: .now, in: context)
+        DayRepository.setFast(.voluntary, on: .now, in: context)
+        DayRepository.addCharity(.money, on: .now, in: context)
+
+        #expect(context.insertedObjects.filter { $0 is Day }.count == 1)
+
+        let day = try! #require(DayRepository.day(for: .now, in: context))
+        #expect(day.totalPoints == 400 + 500 + 100)
+    }
+
     @Test("A logged prayer scores and is read back")
     func loggingAPrayer() {
-        let context = makeContext()
         DayRepository.setPrayer(.group, kind: .fajr, on: .now, in: context)
 
         let day = try! #require(DayRepository.day(for: .now, in: context))
@@ -99,7 +131,6 @@ struct RecordingTests {
 
     @Test("Re-logging a prayer replaces it instead of adding a second")
     func relogging() {
-        let context = makeContext()
         DayRepository.setPrayer(.alone, kind: .fajr, on: .now, in: context)
         DayRepository.setPrayer(.group, kind: .fajr, on: .now, in: context)
 
@@ -110,7 +141,6 @@ struct RecordingTests {
 
     @Test("Clearing a prayer removes the row")
     func clearingAPrayer() {
-        let context = makeContext()
         DayRepository.setPrayer(.alone, kind: .fajr, on: .now, in: context)
         DayRepository.setPrayer(.none, kind: .fajr, on: .now, in: context)
 
@@ -121,7 +151,6 @@ struct RecordingTests {
 
     @Test("Fasting is one value a day, and clearing removes it")
     func fasting() {
-        let context = makeContext()
         DayRepository.setFast(.voluntary, on: .now, in: context)
 
         var day = try! #require(DayRepository.day(for: .now, in: context))
@@ -136,7 +165,6 @@ struct RecordingTests {
 
     @Test("Charity accumulates within a day")
     func charityAccumulates() {
-        let context = makeContext()
         DayRepository.addCharity(.smile, on: .now, in: context)
         DayRepository.addCharity(.smile, on: .now, in: context)
         DayRepository.addCharity(.money, on: .now, in: context)
@@ -148,7 +176,6 @@ struct RecordingTests {
 
     @Test("The daily reading is replaced, not duplicated")
     func dailyReadingIsSingular() {
-        let context = makeContext()
         DayRepository.setDailyReading(
             AyahRange(startSurah: 1, startAyah: 1, endSurah: 1, endAyah: 7),
             on: .now, in: context
@@ -166,7 +193,6 @@ struct RecordingTests {
 
     @Test("Extra passages sit alongside the daily reading")
     func exceptionalReadings() {
-        let context = makeContext()
         DayRepository.setDailyReading(
             AyahRange(startSurah: 2, startAyah: 1, endSurah: 2, endAyah: 11),
             on: .now, in: context
@@ -185,7 +211,6 @@ struct RecordingTests {
 
     @Test("A day's total sums every category")
     func totals() {
-        let context = makeContext()
         DayRepository.setPrayer(.group, kind: .fajr, on: .now, in: context)   // 400
         DayRepository.setFast(.voluntary, on: .now, in: context)              // 500
         DayRepository.addCharity(.money, on: .now, in: context)               // 100
@@ -201,7 +226,6 @@ struct RecordingTests {
 
     @Test("The next reading picks up after the last one recorded")
     func previousReadingPosition() {
-        let context = makeContext()
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
 
         DayRepository.setDailyReading(
@@ -216,7 +240,6 @@ struct RecordingTests {
 
     @Test("Days are isolated from one another")
     func daysAreIndependent() {
-        let context = makeContext()
         let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: .now)!
 
         DayRepository.setPrayer(.group, kind: .fajr, on: .now, in: context)

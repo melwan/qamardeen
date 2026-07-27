@@ -15,6 +15,13 @@ struct PrayersView: View {
     @Environment(AppSettings.self) private var settings
 
     @State private var editing: PrayerSelection?
+    @State private var showingQibla = false
+
+    #if DEBUG
+    /// Opens a screen straight from `simctl launch`, so views that sit behind
+    /// navigation can be looked at without driving the interface.
+    @State private var showingProgress = UserDefaults.standard.bool(forKey: "OpenProgress")
+    #endif
 
     /// Which cell the method sheet is editing.
     private struct PrayerSelection: Identifiable {
@@ -41,6 +48,18 @@ struct PrayersView: View {
             }
             .navigationTitle("Prayers")
             .background(backdrop)
+            // Pinned above the list rather than scrolling with it: "when is the
+            // next prayer" should be answerable without scrolling back up.
+            .safeAreaInset(edge: .top) {
+                PrayerTimesHeader()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+            #if DEBUG
+            .navigationDestination(isPresented: $showingProgress) {
+                ActivityProgressView()
+            }
+            #endif
             .toolbar {
                 // Progress covers all four activities, so it hangs off the
                 // first tab rather than taking a tab slot of its own. Five
@@ -55,8 +74,20 @@ struct PrayersView: View {
                         Label("Progress", systemImage: "chart.xyaxis.line")
                     }
                 }
+
+                // Qibla lives here rather than in a tab of its own: five tabs is
+                // the iPhone limit, and it is something you reach for
+                // occasionally rather than a place you browse.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingQibla = true
+                    } label: {
+                        Label("Qibla", systemImage: "location.north.line")
+                    }
+                }
             }
         }
+        .sheet(isPresented: $showingQibla) { QiblaView() }
         .sheet(item: $editing) { selection in
             PrayerMethodSheet(
                 date: selection.date,
@@ -115,7 +146,7 @@ private struct PrayerRow: View {
                                 .font(.system(size: 15))
                                 .symbolVariant(method == .none ? .none : .fill)
 
-                            Text(kind.abbreviation)
+                            Text(kind.abbreviation(on: date, offset: settings.hijriOffset))
                                 .font(.system(size: 9, weight: .medium))
                         }
                         .frame(maxWidth: .infinity)
@@ -128,7 +159,7 @@ private struct PrayerRow: View {
                         in: .rect(cornerRadius: Theme.controlRadius)
                     )
                     .glassEffectID(kind.rawValue, in: glass)
-                    .accessibilityLabel(Text(kind.name))
+                    .accessibilityLabel(Text(kind.name(on: date, offset: settings.hijriOffset)))
                     .accessibilityValue(Text(method.name))
                     .accessibilityHint("Double tap to change how you prayed")
                 }

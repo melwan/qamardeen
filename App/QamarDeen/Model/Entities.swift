@@ -23,6 +23,7 @@ public final class Day: NSManagedObject {
     @NSManaged var gregorianDate: Date?
     @NSManaged var hijriDate: Date?
     @NSManaged var isModifiedHijriDate: Bool
+    @NSManaged var adhkar: NSSet?
     @NSManaged var charities: NSSet?
     @NSManaged var fast: Fast?
     @NSManaged var prayers: NSSet?
@@ -31,9 +32,14 @@ public final class Day: NSManagedObject {
 
 extension Day {
 
-    var prayerList: [Prayer] { (prayers as? Set<Prayer>).map(Array.init) ?? [] }
-    var charityList: [Charity] { (charities as? Set<Charity>).map(Array.init) ?? [] }
-    var readingList: [Reading] { (readings as? Set<Reading>).map(Array.init) ?? [] }
+    // Deleted-but-unsaved objects are filtered out. Core Data does not remove
+    // an object from its relationship set until pending changes are processed,
+    // so a view reading between a delete and the save would otherwise draw a
+    // row that is already gone.
+    var prayerList: [Prayer] { (prayers as? Set<Prayer>)?.filter { !$0.isDeleted } ?? [] }
+    var charityList: [Charity] { (charities as? Set<Charity>)?.filter { !$0.isDeleted } ?? [] }
+    var dhikrList: [Dhikr] { (adhkar as? Set<Dhikr>)?.filter { !$0.isDeleted } ?? [] }
+    var readingList: [Reading] { (readings as? Set<Reading>)?.filter { !$0.isDeleted } ?? [] }
 
     /// The one non-exceptional reading for the day.
     ///
@@ -147,6 +153,93 @@ extension Charity {
         get { CharityKind(rawValue: rawType) ?? .other }
         set { rawType = newValue.rawValue }
     }
+}
+
+// MARK: - Dhikr
+
+@objc(Dhikr)
+public final class Dhikr: NSManagedObject {
+
+    @nonobjc class func fetchRequest() -> NSFetchRequest<Dhikr> {
+        NSFetchRequest<Dhikr>(entityName: "Dhikr")
+    }
+
+    @NSManaged var rawKind: Int16
+    @NSManaged var rawSession: Int16
+    /// Set when this records a user-defined dhikr rather than a built-in one.
+    @NSManaged var customID: UUID?
+    @NSManaged var day: Day?
+}
+
+extension Dhikr {
+
+    /// Whether this row records a user-defined dhikr.
+    var isCustom: Bool { customID != nil }
+
+    /// The built-in dhikr this row records, or `nil` if it is a custom one.
+    ///
+    /// `kind` alone is not safe to compare against: `rawKind` defaults to zero,
+    /// which is also `ayatAlKursi`, so every custom row looks like that one.
+    /// Anything matching built-ins must go through this.
+    var builtIn: DhikrKind? {
+        isCustom ? nil : kind
+    }
+
+    var kind: DhikrKind {
+        get { DhikrKind(rawValue: rawKind) ?? .ayatAlKursi }
+        set { rawKind = newValue.rawValue }
+    }
+
+    var session: DhikrSession {
+        get { DhikrSession(rawValue: rawSession) ?? .morning }
+        set { rawSession = newValue.rawValue }
+    }
+}
+
+// MARK: - Custom dhikr
+
+@objc(CustomDhikr)
+public final class CustomDhikr: NSManagedObject {
+
+    @nonobjc class func fetchRequest() -> NSFetchRequest<CustomDhikr> {
+        NSFetchRequest<CustomDhikr>(entityName: "CustomDhikr")
+    }
+
+    @NSManaged var uuid: UUID?
+    @NSManaged var title: String?
+    @NSManaged var repetitions: Int16
+    @NSManaged var rawSession: Int16
+    @NSManaged var createdAt: Date?
+}
+
+/// The stored identifier is `uuid`, not `id`: every CloudKit-synced attribute
+/// has to be optional, and an optional `id` cannot satisfy `Identifiable`.
+/// A row that somehow has no uuid still needs to render distinctly, so identity
+/// falls back to the object ID rather than collapsing onto a shared value.
+extension CustomDhikr: Identifiable {
+    public var id: String {
+        uuid?.uuidString ?? objectID.uriRepresentation().absoluteString
+    }
+}
+
+extension CustomDhikr {
+
+    var session: DhikrSession {
+        get { DhikrSession(rawValue: rawSession) ?? .morning }
+        set { rawSession = newValue.rawValue }
+    }
+
+    var displayTitle: String {
+        // Blank is not the same as nil, and an empty string still renders as
+        // an empty row rather than a name.
+        let trimmed = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let trimmed, !trimmed.isEmpty else { return String(localized: "Untitled") }
+        return trimmed
+    }
+
+    /// Same as a built-in one. A custom dhikr is not worth more for being
+    /// yours, and not worth less either.
+    var points: Int { 25 }
 }
 
 // MARK: - Reading

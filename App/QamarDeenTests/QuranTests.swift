@@ -106,7 +106,7 @@ struct AyahRangeTests {
     @Test("A single-surah range is described compactly")
     func description() {
         let range = AyahRange(startSurah: 1, startAyah: 1, endSurah: 1, endAyah: 7)
-        #expect(range.describe(arabic: false) == "Al-Fatiha 1–7")
+        #expect(range.describe(arabic: false).withoutBidiControls == "Al-Fatiha 1–7")
     }
 
     @Test("A cross-surah range names both ends")
@@ -114,5 +114,26 @@ struct AyahRangeTests {
         let range = AyahRange(startSurah: 1, startAyah: 5, endSurah: 2, endAyah: 3)
         #expect(range.describe(arabic: false).contains("Al-Fatiha"))
         #expect(range.describe(arabic: false).contains("Al-Baqara"))
+    }
+
+    /// The isolation is not cosmetic: without it, a Latin surah name sitting in
+    /// an Arabic paragraph is reordered into "7–1 Al-Fatiha". Pinned so it
+    /// cannot be dropped as invisible clutter.
+    @Test("Descriptions are bidi-isolated so RTL cannot reorder them")
+    func descriptionsAreIsolated() {
+        let range = AyahRange(startSurah: 1, startAyah: 1, endSurah: 1, endAyah: 7)
+        let described = range.describe(arabic: false)
+
+        #expect(described.hasPrefix("\u{2068}"), "should open with a first-strong isolate")
+        #expect(described.hasSuffix("\u{2069}"), "should close with a pop-directional-isolate")
+    }
+}
+
+private extension String {
+
+    /// Drops the invisible directional controls, so a test can assert on what
+    /// a reader actually sees.
+    var withoutBidiControls: String {
+        filter { !("\u{2066}"..."\u{2069}").contains($0) }
     }
 }

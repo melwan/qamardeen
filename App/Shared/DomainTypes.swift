@@ -17,6 +17,10 @@ import SwiftUI
 /// (`IsSevenDays`) decides whether the sunrise prayer gets its own column.
 enum PrayerKind: Int16, CaseIterable, Identifiable, Sendable {
     case fajr = 0
+    /// The forenoon prayer. Stored as `shuruq` because that is the case name
+    /// the 2010 app wrote and the raw value is frozen; it is shown as Duha,
+    /// which is what the prayer is called. The time alongside it is sunrise,
+    /// when the window opens.
     case shuruq = 1
     case dhuhr = 2
     case asr = 3
@@ -29,7 +33,7 @@ enum PrayerKind: Int16, CaseIterable, Identifiable, Sendable {
     var name: LocalizedStringResource {
         switch self {
         case .fajr:     "Fajr"
-        case .shuruq:   "Shuruq"
+        case .shuruq:   "Duha"
         case .dhuhr:    "Dhuhr"
         case .asr:      "Asr"
         case .maghrib:  "Maghrib"
@@ -42,13 +46,30 @@ enum PrayerKind: Int16, CaseIterable, Identifiable, Sendable {
     var abbreviation: LocalizedStringResource {
         switch self {
         case .fajr:     "Fajr"
-        case .shuruq:   "Shrq"
+        case .shuruq:   "Duha"
         case .dhuhr:    "Dhr"
         case .asr:      "Asr"
         case .maghrib:  "Mgb"
         case .isha:     "Isha"
         case .qiyam:    "Qym"
         }
+    }
+
+    /// The name to show for a given day.
+    ///
+    /// Qiyam during Ramadan is Taraweeh. It is the same record — the app has
+    /// always tracked one night prayer — but calling it Qiyam through Ramadan
+    /// reads as though the app does not know what month it is.
+    func name(on date: Date, offset: Int = 0) -> LocalizedStringResource {
+        guard self == .qiyam else { return name }
+        return RamadanCalendar.nightPrayerName(on: date, offset: offset)
+    }
+
+    func abbreviation(on date: Date, offset: Int = 0) -> LocalizedStringResource {
+        guard self == .qiyam, HijriCalendar.isRamadan(date, offset: offset) else {
+            return abbreviation
+        }
+        return "Trwh"
     }
 
     var symbol: String {

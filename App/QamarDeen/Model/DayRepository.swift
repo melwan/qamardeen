@@ -22,20 +22,14 @@ enum DayRepository {
     /// `BADSTFix` to clean up rows that had drifted an hour across a daylight
     /// saving boundary. An integer key can't drift, so that whole class of bug
     /// goes away.
+    /// The `yyyyMMdd` key for a date. Delegates to `DayKey`, which the watch
+    /// also uses so both sides agree on which row a log belongs to.
     static func key(for date: Date, calendar: Calendar = .current) -> Int64 {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        let year = parts.year ?? 0
-        let month = parts.month ?? 0
-        let day = parts.day ?? 0
-        return Int64(year * 10_000 + month * 100 + day)
+        DayKey.make(for: date, calendar: calendar)
     }
 
     static func date(fromKey key: Int64, calendar: Calendar = .current) -> Date? {
-        var parts = DateComponents()
-        parts.year = Int(key / 10_000)
-        parts.month = Int((key / 100) % 100)
-        parts.day = Int(key % 100)
-        return calendar.date(from: parts)
+        DayKey.date(from: key, calendar: calendar)
     }
 
     // MARK: - Fetching
@@ -55,9 +49,26 @@ enum DayRepository {
 
         let request = Day.fetchRequest()
         request.predicate = NSPredicate(format: "dayKey == %lld", dayKey)
-        request.fetchLimit = 2   // 2, so we can notice a CloudKit duplicate
 
-        let matches = (try? context.fetch(request)) ?? []
+        // No fetch limit: the duplicate merge below wants every match, and there
+        // are only ever a handful of rows for one date.
+        //
+        // A failure here is not benign. Treating it as "no match" makes this
+        // method create a new row for a date that already has one, so a
+        // swallowed error surfaces much later as duplicate days.
+        //
+        // On failure we return nil rather than creating: whatever broke the
+        // fetch breaks the duplicate merge below too, so creating would pile up
+        // rows with nothing left able to reconcile them. That does drop the
+        // edit — but a dropped edit is visible and recoverable, and a corrupted
+        // store synced to every device is neither.
+        let matches: [Day]
+        do {
+            matches = try context.fetch(request)
+        } catch {
+            logger.error("Day lookup failed for \(dayKey): \(error.localizedDescription)")
+            return nil
+        }
 
         if matches.count > 1 {
             return merge(matches, in: context)
@@ -116,6 +127,11 @@ enum DayRepository {
             for charity in loser.charityList {
                 charity.day = winner
             }
+            for dhikr in loser.dhikrList where !winner.dhikrList.contains(
+                where: { $0.kind == dhikr.kind && $0.session == dhikr.session }
+            ) {
+                dhikr.day = winner
+            }
             if winner.fast == nil, let fast = loser.fast {
                 fast.day = winner
             }
@@ -167,6 +183,100 @@ enum DayRepository {
         let charity = Charity(context: context)
         charity.kind = charityKind
         charity.day = day
+    }
+
+    // MARK: Adhkar
+
+    /// Marks a dhikr done, or clears it. Idempotent: tapping an already-done
+    /// dhikr clears it rather than adding a second row.
+    static func setDhikr(
+        _ kind: DhikrKind,
+        session: DhikrSession,
+        done: Bool,
+        on date: Date,
+        in context: NSManagedObjectContext
+    ) {
+        guard let day = day(for: date, in: context, createIfNeeded: done) else { return }
+
+        // `builtIn` rather than `kind`: a custom row's rawKind defaults to zero,
+        // which is ayatAlKursi, so matching on kind would delete a custom dhikr
+        // when clearing that built-in one.
+        let existing = day.dhikrList.first { $0.builtIn == kind && $0.session == session }
+
+        if done {
+            guard existing == nil else { return }
+            let dhikr = Dhikr(context: context)
+            dhikr.kind = kind
+            dhikr.session = session
+            dhikr.day = day
+        } else if let existing {
+            context.delete(existing)
+        }
+    }
+
+    /// Marks a user-defined dhikr done, or clears it.
+    static func setCustomDhikr(
+        _ id: UUID,
+        session: DhikrSession,
+        done: Bool,
+        on date: Date,
+        in context: NSManagedObjectContext
+    ) {
+        guard let day = day(for: date, in: context, createIfNeeded: done) else { return }
+
+        let existing = day.dhikrList.first { $0.customID == id && $0.session == session }
+
+        if done {
+            guard existing == nil else { return }
+            let dhikr = Dhikr(context: context)
+            dhikr.customID = id
+            dhikr.session = session
+            dhikr.day = day
+        } else if let existing {
+            context.delete(existing)
+        }
+    }
+
+    /// Adds a user-defined dhikr to the list.
+    @discardableResult
+    static func addCustomDhikr(
+        title: String,
+        repetitions: Int,
+        session: DhikrSession,
+        in context: NSManagedObjectContext
+    ) -> CustomDhikr {
+        let dhikr = CustomDhikr(context: context)
+        dhikr.uuid = UUID()
+        dhikr.title = title
+        dhikr.repetitions = Int16(max(1, repetitions))
+        dhikr.session = session
+        dhikr.createdAt = .now
+        return dhikr
+    }
+
+    /// Removes a user-defined dhikr and every record of it having been done.
+    ///
+    /// Leaving the completions behind would show blank rows in past days, since
+    /// nothing would resolve their title.
+    static func removeCustomDhikr(_ custom: CustomDhikr, in context: NSManagedObjectContext) {
+        if let id = custom.uuid {
+            let request = Dhikr.fetchRequest()
+            request.predicate = NSPredicate(format: "customID == %@", id as CVarArg)
+            for row in (try? context.fetch(request)) ?? [] {
+                context.delete(row)
+            }
+        }
+        context.delete(custom)
+    }
+
+    /// Which adhkar are done for a session on a day.
+    static func completedAdhkar(
+        session: DhikrSession,
+        on date: Date,
+        in context: NSManagedObjectContext
+    ) -> Set<DhikrKind> {
+        guard let day = day(for: date, in: context) else { return [] }
+        return Set(day.dhikrList.filter { $0.session == session }.compactMap(\.builtIn))
     }
 
     static func removeCharity(_ charity: Charity, in context: NSManagedObjectContext) {

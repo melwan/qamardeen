@@ -10,6 +10,9 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(PersistenceController.self) private var persistence
     @Environment(ReminderScheduler.self) private var reminders
+    @Environment(PrayerTimesService.self) private var prayerTimes
+
+    @State private var showingPrayerSetup = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -17,18 +20,28 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 trackingSection(settings: $settings)
+                prayerTimesSection
+                if settings.hasPrayerTimes {
+                    adjustmentsSection
+                }
                 remindersSection(settings: $settings)
                 calendarSection(settings: $settings)
                 quranSection(settings: $settings)
                 syncSection
+                #if DEBUG
+                sampleDataSection
+                #endif
                 aboutSection
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $showingPrayerSetup) { PrayerSetupView() }
             .task { await reminders.refreshAuthorization() }
             .onChange(of: settings.remindersEnabled) { _, _ in rescheduleReminders() }
             .onChange(of: settings.prayerRemindersEnabled) { _, _ in rescheduleReminders() }
             .onChange(of: settings.dailyReviewEnabled) { _, _ in rescheduleReminders() }
             .onChange(of: settings.fastingRemindersEnabled) { _, _ in rescheduleReminders() }
+            .onChange(of: settings.suhoorRemindersEnabled) { _, _ in rescheduleReminders() }
+            .onChange(of: settings.suhoorLeadMinutes) { _, _ in rescheduleReminders() }
             .onChange(of: settings.dailyReviewHour) { _, _ in rescheduleReminders() }
             .onChange(of: settings.dailyReviewMinute) { _, _ in rescheduleReminders() }
         }
@@ -38,13 +51,50 @@ struct SettingsView: View {
 
     private func trackingSection(settings: Bindable<AppSettings>) -> some View {
         Section {
-            Toggle("Track Shuruq", isOn: settings.showsShuruq)
+            Toggle("Track Duha", isOn: settings.showsShuruq)
             Toggle("Hide gender-specific options", isOn: settings.isMale)
             Toggle("Arabic names", isOn: settings.arabicMode)
         } header: {
             Text("Tracking")
         } footer: {
-            Text("Shuruq adds the sunrise prayer as its own column. Arabic names shows surahs and Hijri months in Arabic. The interface follows your device language.")
+            Text("Duha adds the forenoon prayer as its own column. Arabic names shows surahs and Hijri months in Arabic. The interface follows your device language.")
+        }
+    }
+
+    private var prayerTimesSection: some View {
+        Section {
+            if settings.hasPrayerTimes {
+                LabeledContent("Location", value: prayerTimes.place?.name ?? String(localized: "Not set"))
+                LabeledContent("Method", value: String(localized: settings.calculationMethod.displayName))
+                LabeledContent("Asr", value: String(localized: settings.madhab.displayName))
+            }
+
+            Button(settings.hasPrayerTimes ? "Change prayer times" : "Set up prayer times") {
+                showingPrayerSetup = true
+            }
+        } header: {
+            Text("Prayer times")
+        } footer: {
+            Text(settings.hasPrayerTimes
+                 ? "Times are calculated on your device. Compare them with your local mosque and adjust the method if they disagree."
+                 : "Calculate prayer times for your location, so reminders arrive when prayers are actually due.")
+        }
+    }
+
+    /// Per-prayer minute offsets. The calculation has always honoured these;
+    /// until now there was no way to set them.
+    private var adjustmentsSection: some View {
+        Section {
+            NavigationLink {
+                PrayerAdjustmentsView()
+            } label: {
+                LabeledContent("Adjust prayer times") {
+                    let changed = settings.prayerAdjustments.values.filter { $0 != 0 }.count
+                    Text(changed == 0 ? String(localized: "None") : "\(changed)")
+                }
+            }
+        } footer: {
+            Text("Nudge individual times by a few minutes to match your local mosque, which often rounds or holds slightly differently from the calculation.")
         }
     }
 
@@ -61,6 +111,15 @@ struct SettingsView: View {
 
                 Toggle("Prayer times", isOn: settings.prayerRemindersEnabled)
                 Toggle("Recommended fasting days", isOn: settings.fastingRemindersEnabled)
+                Toggle("Suhoor", isOn: settings.suhoorRemindersEnabled)
+
+                if settings.wrappedValue.suhoorRemindersEnabled {
+                    Picker("Wake me before fajr", selection: settings.suhoorLeadMinutes) {
+                        ForEach([15, 30, 45, 60, 90], id: \.self) { minutes in
+                            Text("\(minutes) minutes").tag(minutes)
+                        }
+                    }
+                }
                 Toggle("Evening review", isOn: settings.dailyReviewEnabled)
 
                 if settings.wrappedValue.dailyReviewEnabled {
@@ -189,6 +248,28 @@ struct SettingsView: View {
         }
     }
 
+    #if DEBUG
+    /// Debug builds only — screens like the heatmap cannot be judged without
+    /// history behind them.
+    private var sampleDataSection: some View {
+        Section {
+            Button("Fill with sample data") {
+                SampleData.clear(in: persistence.viewContext)
+                SampleData.populate(in: persistence.viewContext)
+                persistence.save()
+            }
+            Button("Clear all data", role: .destructive) {
+                SampleData.clear(in: persistence.viewContext)
+                persistence.save()
+            }
+        } header: {
+            Text("Debug")
+        } footer: {
+            Text("Only in development builds.")
+        }
+    }
+    #endif
+
     private var aboutSection: some View {
         Section {
             LabeledContent("Version", value: Bundle.main.appVersion)
@@ -205,7 +286,7 @@ struct SettingsView: View {
             if settings.remindersEnabled, reminders.authorization == .notDetermined {
                 await reminders.requestAuthorization()
             }
-            await reminders.refresh(with: settings)
+            await reminders.refresh(with: settings, prayerTimes: prayerTimes)
         }
     }
 }
@@ -216,6 +297,7 @@ private struct PrayerReminderTimesView: View {
 
     @Environment(AppSettings.self) private var settings
     @Environment(ReminderScheduler.self) private var reminders
+    @Environment(PrayerTimesService.self) private var prayerTimes
 
     var body: some View {
         @Bindable var settings = settings
@@ -231,13 +313,13 @@ private struct PrayerReminderTimesView: View {
                     }
                 }
             } footer: {
-                Text("QamarDeen does not calculate prayer times. Set each reminder to roughly when you pray — it is a nudge to record, not a call to prayer.")
+                Text("These fixed times are used because prayer times are not set up. Set up prayer times and reminders will follow the calculated times instead.")
             }
         }
         .navigationTitle("Reminder times")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear {
-            Task { await reminders.refresh(with: settings) }
+            Task { await reminders.refresh(with: settings, prayerTimes: prayerTimes) }
         }
     }
 
@@ -265,5 +347,87 @@ extension Bundle {
         let short = infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
         let build = infoDictionary?["CFBundleVersion"] as? String ?? "—"
         return "\(short) (\(build))".bidiIsolated
+    }
+}
+
+// MARK: - Prayer time adjustments
+
+/// Shifts individual prayer times by a few minutes.
+///
+/// Calculated times and a local mosque's timetable rarely agree to the minute:
+/// congregations round, hold for a few minutes, or follow a slightly different
+/// convention. Rather than force someone to choose between the app and the
+/// board on the wall, each prayer can be nudged. The calculation has honoured
+/// these offsets since prayer times were added; this is the screen that sets
+/// them.
+private struct PrayerAdjustmentsView: View {
+
+    @Environment(AppSettings.self) private var settings
+    @Environment(PrayerTimesService.self) private var prayerTimes
+    @Environment(ReminderScheduler.self) private var reminders
+
+    private let range = Array(-30...30)
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(settings.visiblePrayers) { kind in
+                    Picker(selection: binding(for: kind)) {
+                        ForEach(range, id: \.self) { minutes in
+                            Text(label(for: minutes)).tag(minutes)
+                        }
+                    } label: {
+                        LabeledContent {
+                            if let time = prayerTimes.today?.time(for: kind) {
+                                Text(time, style: .time)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                        } label: {
+                            Label { Text(kind.name) } icon: { Image(systemName: kind.symbol) }
+                        }
+                    }
+                }
+            } footer: {
+                Text("Times shown include the adjustment.")
+            }
+
+            Section {
+                Button("Reset all", role: .destructive) {
+                    settings.prayerAdjustments = [:]
+                    apply()
+                }
+                .disabled(settings.prayerAdjustments.values.allSatisfy { $0 == 0 })
+            }
+        }
+        .navigationTitle("Adjust prayer times")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func binding(for kind: PrayerKind) -> Binding<Int> {
+        Binding(
+            get: { settings.adjustment(for: kind) },
+            set: { minutes in
+                settings.prayerAdjustments[kind] = minutes
+                apply()
+            }
+        )
+    }
+
+    private func label(for minutes: Int) -> String {
+        switch minutes {
+        case 0:     String(localized: "On time")
+        case 1...:  String(localized: "\(minutes) min later")
+        default:    String(localized: "\(-minutes) min earlier")
+        }
+    }
+
+    /// Recomputes and re-arms everything downstream: the displayed times, the
+    /// reminders built from them, and the watch.
+    private func apply() {
+        prayerTimes.refresh(settings: settings)
+        WatchBridge.shared.sendConfiguration(settings)
+        WidgetRefresher.reload()
+        Task { await reminders.refresh(with: settings, prayerTimes: prayerTimes) }
     }
 }

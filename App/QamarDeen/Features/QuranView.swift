@@ -35,6 +35,11 @@ struct QuranView: View {
             }
             .navigationTitle("Quran")
             .background(backdrop)
+            .safeAreaInset(edge: .top) {
+                KhatmHeader()
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
         }
         .sheet(item: Binding(get: { editing.map(IdentifiableDate.init) }, set: { editing = $0?.date })) { wrapper in
             ReadingEditor(date: wrapper.date)

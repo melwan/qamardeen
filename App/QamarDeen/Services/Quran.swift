@@ -72,6 +72,23 @@ final class Quran: Sendable {
         return ayahsBefore[surah - 1] + ayah
     }
 
+    /// The surah and ayah at an absolute position — the inverse of
+    /// `absolutePosition`. Used to turn a juz boundary or a progress figure
+    /// back into something a reader recognises.
+    func location(at position: Int) -> (surah: Int, ayah: Int)? {
+        guard position >= 1, position <= totalAyahs else { return nil }
+
+        // `ayahsBefore` is ascending, so the surah is the last one whose
+        // running total is below this position.
+        var low = 0
+        var high = surahs.count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if ayahsBefore[mid] < position { low = mid } else { high = mid - 1 }
+        }
+        return (low + 1, position - ayahsBefore[low])
+    }
+
     /// Number of ayahs between two positions.
     ///
     /// Matches `+ayahDifferenceBetweenAyah:ofSurah:andAyah:ofSurah:` from the

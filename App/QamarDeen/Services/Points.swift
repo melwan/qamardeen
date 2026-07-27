@@ -75,15 +75,22 @@ extension Reading {
     var points: Int { Points.value(forAyahs: ayahCount) }
 }
 
+extension Dhikr {
+    /// A custom dhikr scores the same as a built-in one; the row itself carries
+    /// no title, so the flat value avoids a lookup on every score.
+    var points: Int { kind.points }
+}
+
 extension Day {
 
     var prayerPoints: Int { prayerList.reduce(0) { $0 + $1.points } }
     var charityPoints: Int { charityList.reduce(0) { $0 + $1.points } }
     var quranPoints: Int { readingList.reduce(0) { $0 + $1.points } }
+    var dhikrPoints: Int { dhikrList.reduce(0) { $0 + $1.points } }
     var fastingPoints: Int { fast?.points ?? 0 }
 
     var totalPoints: Int {
-        prayerPoints + charityPoints + quranPoints + fastingPoints
+        prayerPoints + charityPoints + quranPoints + fastingPoints + dhikrPoints
     }
 
     var ayahsRead: Int { readingList.reduce(0) { $0 + $1.ayahCount } }
@@ -99,6 +106,10 @@ extension Day {
 
     /// Whether anything at all was logged — drives the "empty day" styling.
     var hasActivity: Bool {
-        totalPoints > 0 || !prayerList.isEmpty || !charityList.isEmpty || !readingList.isEmpty
+        totalPoints > 0
+            || !prayerList.isEmpty
+            || !charityList.isEmpty
+            || !readingList.isEmpty
+            || !dhikrList.isEmpty
     }
 }

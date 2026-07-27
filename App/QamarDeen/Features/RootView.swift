@@ -34,7 +34,22 @@ struct RootView: View {
             }
         }
         .environment(reminders)
-        .task { await reminders.refreshAuthorization() }
+        .task {
+            await reminders.refreshAuthorization()
+
+            #if DEBUG
+            // `-InitialTab charity` reaches a screen behind a tab from
+            // `simctl launch`. Applied after scene restoration, which would
+            // otherwise put the last-used tab back.
+            switch UserDefaults.standard.string(forKey: "InitialTab") {
+            case "quran":       selection = .quran
+            case "fasting":     selection = .fasting
+            case "charity":     selection = .charity
+            case "settings":    selection = .settings
+            default:            break
+            }
+            #endif
+        }
     }
 
     private var tabs: some View {

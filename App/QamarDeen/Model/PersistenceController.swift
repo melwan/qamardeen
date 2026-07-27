@@ -71,7 +71,16 @@ final class PersistenceController {
         viewContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
         viewContext.name = "viewContext"
         viewContext.transactionAuthor = "app"
-        try? viewContext.setQueryGenerationFrom(.current)
+
+        // Query generation pinning is only meaningful for a real store backed by
+        // persistent history. On an in-memory store it is worse than useless:
+        // the token references a store that a second in-memory stack
+        // invalidates, after which *every* fetch on this context throws
+        // "invalid generation token" — which callers using `try?` see as an
+        // empty result rather than an error.
+        if !inMemory {
+            try? viewContext.setQueryGenerationFrom(.current)
+        }
 
         if syncing {
             observeSyncEvents()
@@ -239,6 +248,10 @@ final class PersistenceController {
         guard viewContext.hasChanges else { return }
         do {
             try viewContext.save()
+            // Every user-visible change passes through here, so this is the one
+            // place that has to remember the widget — which observes nothing and
+            // would otherwise show a stale day until its timeline rolled over.
+            WidgetRefresher.reload()
         } catch {
             logger.error("Save failed: \(error.localizedDescription)")
             viewContext.rollback()
